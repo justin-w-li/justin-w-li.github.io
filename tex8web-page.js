@@ -21,6 +21,21 @@
     copy.querySelectorAll('.tex8web-permalink, mjx-assistive-mml').forEach(node => node.remove());
     return copy.textContent.replace(/\s+/g, ' ').trim();
   };
+  // a copy of a formula, or of an element with formulas, as shown in the
+  // bar, a search result, or a card: no formula that holds parts that
+  // scroll (fade(), below) is a stop for the keyboard there, and a copy has
+  // none of its original's fade marks, which fade() sets again where a
+  // part of it scrolls
+  const settled = copy => {
+    for (const el of [copy, ...copy.querySelectorAll('mjx-container, mjx-wide-part')]) {
+      if (!el.matches('mjx-container, mjx-wide-part')) continue;
+      if (el.localName === 'mjx-container' && el.querySelector('mjx-wide-part')) el.removeAttribute('tabindex');
+      el.classList.remove('tex8web-scrolls');
+      el.style.removeProperty('--tex8web-hidden-left');
+      el.style.removeProperty('--tex8web-hidden-right');
+    }
+    return copy;
+  };
   // an element as one line of text with copies of its typeset math, without
   // the styles of the text around it, and without a final period (a
   // theorem's head has one)
@@ -31,7 +46,7 @@
         if (node.nodeType === Node.TEXT_NODE) line.append(node.textContent.replace(/\s+/g, ' '));
         // skips tex4ht's comments, <!-- tex4ht:ref: x -->
         else if (node.nodeType !== Node.ELEMENT_NODE) continue;
-        else if (node.matches('mjx-container')) line.append(node.cloneNode(true));
+        else if (node.matches('mjx-container')) line.append(settled(node.cloneNode(true)));
         else if (!node.matches('.tex8web-permalink, mjx-assistive-mml')) add(node);
       }
     };
@@ -298,6 +313,52 @@
           : document.elementFromPoint(x, y);
         at = node instanceof Element ? node : node?.parentElement;
       }
+      // A multicols block from the window's top to the line may change its
+      // number of columns with the width (css/tex8web.css), and a column
+      // after the first then moves below the first. The line is then the
+      // block's first line of text at the window's top or below it, which
+      // stays as far from the text above the block. A text that starts
+      // above the top may run on into the next column, so the place is the
+      // first character of its first line box at the top or below it,
+      // found by a search over the characters' boxes (a point on the line
+      // may be under the bar).
+      const block = [...document.querySelectorAll('div.tex8web-multicols')].find(block => {
+        const box = block.getBoundingClientRect();
+        return box.bottom > 0 && box.top < y;
+      });
+      if (block) {
+        const walk = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, { acceptNode: text =>
+          /\S/.test(text.data) && !text.parentElement.closest('mjx-container')
+            ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+        for (let text; (text = walk.nextNode());) {
+          const range = document.createRange();
+          range.selectNodeContents(text);
+          const rows = [...range.getClientRects()];
+          const row = rows.findIndex(box => box.height && box.bottom > 0);
+          if (row < 0) continue;
+          // whether the first character from k on that is not blank is on
+          // that line box or a later one, with the range set to it
+          const after = k => {
+            const i = text.data.slice(k).search(/\S/);
+            if (i < 0) return true;
+            range.setStart(text, k + i);
+            range.setEnd(text, k + i + 1);
+            const glyph = range.getBoundingClientRect();
+            const across = (glyph.left + glyph.right) / 2, down = (glyph.top + glyph.bottom) / 2;
+            return rows.findIndex(part => across >= part.left - 0.5 && across <= part.right + 0.5
+              && down >= part.top - 0.5 && down <= part.bottom + 0.5) >= row;
+          };
+          let low = 0, high = text.length;
+          while (low < high) {
+            const mid = (low + high) >> 1;
+            if (after(mid)) high = mid;
+            else low = mid + 1;
+          }
+          after(low);
+          at = range;
+          break;
+        }
+      }
       if (at) line = { at, top: at.getBoundingClientRect().top };
     };
     addEventListener('scroll', () => {
@@ -359,13 +420,51 @@
     new ResizeObserver(place).observe(document.body);
   }
 
+  // An inline formula whose parts scroll (mjx-wide-part, tex8web.js) is a
+  // stop for the keyboard (fade, below), and so is a link with such a
+  // formula, as an entry of the table of contents. The parts are in the
+  // formula's hidden output, which the arrow keys do not reach, so they
+  // scroll the parts here, and a formula in a link that scrolls whole
+  // (tex8web-wide). An arrow with a modifier, as Alt+Left for Back or
+  // Shift+Right for a selection, is left to the browser.
+  const wideBoxes = 'mjx-wide-part, mjx-container[tex8web-wide]';
+  document.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const step = {ArrowLeft: -40, ArrowRight: 40}[event.key];
+    const target = step && event.target.closest?.('mjx-container[tabindex], a[href]');
+    const parts = target ? target.querySelectorAll(target.localName === 'a' ? wideBoxes : 'mjx-wide-part') : [];
+    if (!parts.length) return;
+    event.preventDefault();
+    for (const part of parts) part.scrollBy({left: step});
+  });
+  // In a page typeset in the browser, with the speech turned on in
+  // MathJax's menu, MathJax's explorer takes the arrow keys on a formula,
+  // to select its pieces in turn, and stops the event above. After each
+  // key, each part that scrolls shows what is selected in it, from its
+  // start when it is wider than the part. The explorer marks a selected
+  // piece with a class, or with an attribute when it draws a box around it.
+  document.addEventListener('keydown', event => {
+    const math = event.target.closest?.('mjx-container.mjx-explorer-active');
+    if (!math?.querySelector('mjx-wide-part')) return;
+    setTimeout(() => {
+      for (const part of math.querySelectorAll('mjx-wide-part')) {
+        const chosen = [...part.querySelectorAll('.mjx-selected, [data-sre-enclosed]')].map(el => el.getBoundingClientRect());
+        if (!chosen.length) continue;
+        const box = part.getBoundingClientRect();
+        const left = Math.min(...chosen.map(r => r.left)), right = Math.max(...chosen.map(r => r.right));
+        if (left < box.left) part.scrollLeft -= box.left - left;
+        else if (right > box.right) part.scrollLeft += Math.min(right - box.right, left - box.left);
+      }
+    });
+  }, true);
+
   // What scrolls sideways fades out at each edge with more hidden past it
   // (css/tex8web.css). Each such element is marked with how much is hidden
   // on each side. The marks are updated when the layout changes, and by a
   // scroll listener on each element, so scrolling the page runs none of
   // these listeners.
-  const scrolling = 'mjx-container[display], div.tabular, div.longtable, pre, div.alltt, div.verbatiminput, div.listing, div.listinginput, div.verbatimtabinput, .tex8web-boxed-listing > code';
-  const listening = new WeakSet();
+  const scrolling = 'mjx-container[display], mjx-container[tex8web-wide], mjx-wide-part, div.tabular, div.longtable, div.supertabular, pre, div.alltt, div.verbatiminput, div.listing, div.listinginput, div.verbatimtabinput, .tex8web-boxed-listing > code';
+  const listening = new WeakSet(), stops = new WeakSet();
   function fade(elements) {
     // All measured, then all marked: a mark between two measures would make
     // the second restyle the page, a third of a second on a phone for a long
@@ -384,6 +483,30 @@
       listening.add(element);
       element.addEventListener('scroll', () => fade([element]), { passive: true });
     });
+    // A formula is a stop for the keyboard only while a part of it
+    // scrolls. MathJax's menu, in a page typeset in the browser, makes each
+    // formula a stop already, and that stop is kept. A copy in the bar's
+    // button, a search result's link, or a card is not a stop (settled),
+    // and nor is a formula in a link, which is the stop: a stop in a link
+    // takes Enter from it. Chrome makes a box that scrolls a stop when
+    // nothing in it is one, and so a formula in a link that scrolls whole
+    // is marked as none.
+    for (const element of elements) {
+      if (element.matches('mjx-container[tex8web-wide]:not([tabindex])') && element.closest('a[href]')) element.tabIndex = -1;
+    }
+    const formulas = new Set(elements.filter(element => element.localName === 'mjx-wide-part')
+      .map(part => part.closest('mjx-container'))
+      .filter(math => !math.closest('.tex8web-where, .tex8web-toc-results, .tex8web-preview, a[href]')));
+    for (const math of formulas) {
+      const scrolls = Boolean(math.querySelector('mjx-wide-part.tex8web-scrolls'));
+      if (scrolls && !math.hasAttribute('tabindex')) {
+        math.tabIndex = 0;
+        stops.add(math);
+      } else if (!scrolls && stops.has(math)) {
+        math.removeAttribute('tabindex');
+        stops.delete(math);
+      }
+    }
   }
 
   function edges() {
@@ -718,7 +841,11 @@
       toc.style.setProperty('--tex8web-hidden-bottom', `${Math.max(0, below - pad[1])}px`);
     };
     toc.addEventListener('scroll', ends, { passive: true });
+    // The math that scrolls in the entries (edges()) is measured here too:
+    // the drawer's opening, a section's entries shown, and the search
+    // results do not resize the body.
     const sized = new ResizeObserver(() => {
+      fade([...toc.querySelectorAll(scrolling)]);
       const style = getComputedStyle(toc);
       pad = [parseFloat(style.paddingTop), parseFloat(style.paddingBottom)];
       ends();
@@ -926,6 +1053,7 @@
     copy.querySelectorAll('.tex8web-permalink').forEach(child => child.remove());
     copy.classList.remove('tex8web-sidenote');
     copy.style.top = '';
+    settled(copy);
     // a picture's tabindex and role, for opening it: the copy has no
     // listeners
     copy.querySelectorAll('[tabindex][role="button"]').forEach(child => {

@@ -276,13 +276,17 @@ a.url, a[href*="://"]:not(.tex8web-control), a[href^="mailto:"] { color: var(--t
    overflow-wrap still breaks a part too long for a line) */
 a.url, .path, .tex8web-nolinkurl { hyphens: manual; }
 /* pictures tex4ht generates (TikZ) are black line art, inverted in dark
-   mode (tex8web-page.tex selects them by the document's name) */
+   mode (tex8web-page.tex selects them by the document's name). The
+   hue-rotate turns each hue back after invert; saturate and contrast bring
+   the colors near those of \textcolor text (--tex8web-dark-color), and
+   black near the text's color. No filter keeps a light color light, as
+   max(l, 1 - l) does, so yellow shows dark */
 /* A picture that holds an \includegraphics (text.pictures) is shown as it
    is, and on white in dark mode, as a PDF picture is on the PDF's page. */
 @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) { --tex8web-picture-filter: invert(1); }
+    :root:not([data-theme="light"]) { --tex8web-picture-filter: invert(1) hue-rotate(180deg) saturate(1.5) contrast(0.8); }
     :root:not([data-theme="light"]) img.tex8web-graphic { background-color: white; } }
-:root[data-theme="dark"] { --tex8web-picture-filter: invert(1); }
+:root[data-theme="dark"] { --tex8web-picture-filter: invert(1) hue-rotate(180deg) saturate(1.5) contrast(0.8); }
 :root[data-theme="dark"] img.tex8web-graphic { background-color: white; }
 img.tex8web-graphic { --tex8web-picture-filter: none; }
 
@@ -307,6 +311,30 @@ img.tex8web-graphic { --tex8web-picture-filter: none; }
     src: url("fonts/lmsans10-oblique.woff2") format("woff2"); }
 @font-face { font-family: "Latin Modern Sans"; font-weight: bold; font-style: italic;
     src: url("fonts/lmsans10-boldoblique.woff2") format("woff2"); }
+/* Each face again for U+2009 and U+202F (\, in text), which Latin Modern
+   has no glyph for: blank, and a sixth of the face's quad wide, as in TeX.
+   Declared after the face, as the later of two faces is taken first where
+   their unicode-ranges overlap (CSS Fonts 4), and in data URIs, so the
+   width is right before any font file arrives
+   (fonts/make-thin-spaces.py) */
+@font-face { font-family: "Latin Modern Roman"; unicode-range: U+2009, U+202F;
+    src: url("data:font/woff2;base64,d09GMgABAAAAAAE4AAoAAAAAAqAAAADvAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAAPAoYOAE2AiQDCgsIAAQgBYEQByAbBwIgLgbsRvkykiuzcxGMV5aDwbckGs/zXb/7ZqbvXxejMA0kw44vU5pg2Iq1OlcyeqmQ+9nI58IAcPMsQs7KF7j6/Mef1snxAfDiAdUiC8giK+Isk0AgtzGHwyt2mtGpKWodkpFG3IOHFOhmSk0HUFBxxIIjcQXGmihN4o943vdvAoAKxggaRoAGAi1ZkAQIwifZbMNTvgTAz3v3eEIEVQEBqAN/IgCAAnUAQdUEFAAANHcI4gIEFBMXLG0mbkyZF2vPV/PHX1PqCYrtcjoW/Z9UI9wav9inUVK33mClLrtCpaEc1tanGp3HrHBiBAAA") format("woff2"); }
+@font-face { font-family: "Latin Modern Roman"; font-weight: bold; unicode-range: U+2009, U+202F;
+    src: url("data:font/woff2;base64,d09GMgABAAAAAAE4AAoAAAAAAqAAAADwAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAAPAoYOAE2AiQDCgsIAAQgBYEQByAbBwIALgps5xUJDcM45j4cG52CabiK5///3tznvTulUrNkMFSqBiQU0mp/jVNEByP4lZ0rj8/xLsfr8X1CCyVJlOKBzBe4+n71ncbnBscBYOKBRfpANNnkmy2DwJ4ymyJTZOWfoteQJor4DN5UnBak5wQaOna6YKfcYKpEa4lxxJ93+ZIAoIMpgsIEUCBQyYokQBD+PNfJ2fZjAP/BM54QQddAAGqAcRQBADSoARB0JaABAKC8CogjApqZoy61ELeuct1svX/px18V3qB4zOXDw8v9Q6nt45Iv+iUFfemGhT5tWSX04MGLex+keabsMAgA") format("woff2"); }
+@font-face { font-family: "Latin Modern Roman"; font-style: italic; unicode-range: U+2009, U+202F;
+    src: url("data:font/woff2;base64,d09GMgABAAAAAAE8AAoAAAAAAqAAAAD1AAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAAPAoYOAE2AiQDCgsIAAQgBYEQByAbBwIALgfsJvwjiElRzK4Oq7roXU0fsWcTz////e/nOnv3+dJPwyhMA8mw4QGGHkH4xO7zea8teWB7H3BxJXwgEZ080/j5AlffADAy/2rWt1YA3eA4AEw8sEgfiCabfLNlENhTZlNkiqz8U1RN+ZCa+I3goYJcVkDPBcFA4YALDoQrYq7FaInHn/f7lwCgwBxBYwZoEOhkQxIgCF+QKS/rHCH8+fGECMoAAaiJ/0UAAANqAkFpAQMAAO2OgjgjAoaFMy69Ejc618Pe89X8ydeUuEHxmEtrPZTaPrk1folPowS33mAFl12h0gDLcJxUo/OYFU4cAQ==") format("woff2"); }
+@font-face { font-family: "Latin Modern Roman"; font-weight: bold; font-style: italic; unicode-range: U+2009, U+202F;
+    src: url("data:font/woff2;base64,d09GMgABAAAAAAE8AAoAAAAAAqAAAADyAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAAPAoYOAE2AiQDCgsIAAQgBYEQByAbBwIArgZsYyL2MDYHMzksi/34yh8Pw6tGlE02+38tNCRgmrytRCGxCIOTxFepKo9TGIlv3vt6qXAvYB0U4Q82xgKWz0keSN/+mpzGVzPeCeD67QbHAWDigUX6QDTZ5Jstg8CeMpsiU2Tln6LXkUyKeAcvFbAt7NGzARo6ViRYWXcwK9FaQhV/3p8AoIMZQWECFAhUciEJEITv5OY/09gAft7xhAi6BgJQB38VAQA0qAMEXQloAAAoTwbEAAHNyUBSi3hwuW6u3p/6k7cu+AbFYy5jlPRQavu41D7iVSuwS6e3YKdNrlRjUSSSTK11m+QOhAAAAA==") format("woff2"); }
+@font-face { font-family: "Latin Modern Mono"; unicode-range: U+2009, U+202F;
+    src: url("data:font/woff2;base64,d09GMgABAAAAAAE0AAoAAAAAAqAAAADtAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAAPAoYOAE2AiQDCgsIAAQgBYEQByAbBwIAngVO2S2iLkNvndvQ+DEEpxFFy1a9O4QUJCpEizAolArJvlZIlM0Wfeq2w1NZiW9NfhkqiIgovESb53UaXwLIfrvBcQCYeGCRPhBNNvlmyyCwp8ymyBRZ+afotZ1vTBGPwI2Kwymc6DkEDR2rumBVOcK4Eq0lhgF/3p8AoINxBIUxQIFAJTMkAYLw8Zdlgf/JvnEvwufF+whPiKBrIAC1zTCIAAAa1DYIuhLQAABQrgXEBgKaCRu61JQ4tp/rZt7tM9PeGLhB8ZjLs9Or04dS25eLknlDAZ51wwJPNlcRnDl15dQdap7JHYo=") format("woff2"); }
+@font-face { font-family: "Latin Modern Sans"; unicode-range: U+2009, U+202F;
+    src: url("data:font/woff2;base64,d09GMgABAAAAAAE4AAoAAAAAAqAAAADvAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAAPAoYOAE2AiQDCgsIAAQgBYEQByAbBwIgLgbsRvkykiuzcxGMV5aDwbckGs/zXb/7ZqbvXxejMA0kw44vU5pg2Iq1OlcyeqmQ+9nI58IAcPMsQs7KF7j6/Mef1snxAfDiAdUiC8giK+Isk0AgtzGHwyt2mtGpKWodkpFG3IOHFOhmSk0HUFBxxIIjcQXGmihN4o943vdvAoAKxggaRoAGAi1ZkAQIwifZbMNTvgTAz3v3eEIEVQEBqAN/IgCAAnUAQdUEFAAANHcI4gIEFBMXLG0mbkyZF2vPV/PHX1PqCYrtcjoW/Z9UI9wav9inUVK33mClLrtCpaEc1tanGp3HrHBiBAAA") format("woff2"); }
+@font-face { font-family: "Latin Modern Sans"; font-weight: bold; unicode-range: U+2009, U+202F;
+    src: url("data:font/woff2;base64,d09GMgABAAAAAAE4AAoAAAAAAqAAAADwAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAAPAoYOAE2AiQDCgsIAAQgBYEQByAbBwIALgbsJnkYm4OZtEhjzPHLjZcJq/H8/9//fq5zdt+/hlGYBnINGx5TmGj4BJ/vd/pvCPcFrImdcEHG2MBSTvFA9us0/r6aMXSD4wAw8cAifSCabPLNlkFgT5lNkSmy8k/Ra0iMFPEb8FQB1xnF6LkCGjqOnODIu4GxEq0lVPHn/fqJAKCDMYLCCFAgUMmCJEAQvjnd+KfusgH8+bzxhAi6BgJQA/yrCACgQQ2AoCsBDQAA5cGAuICAZuLCSc3EXZTrZm141V9464JuUDzmUoT5odT2cal9gletQC6d3oKcNrlSjQjBWKLWuk1yB4cA") format("woff2"); }
+@font-face { font-family: "Latin Modern Sans"; font-style: italic; unicode-range: U+2009, U+202F;
+    src: url("data:font/woff2;base64,d09GMgABAAAAAAE4AAoAAAAAAqAAAADvAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAAPAoYOAE2AiQDCgsIAAQgBYEQByAbBwIgLgbsRvkykiuzcxGMV5aDwbckGs/zXb/7ZqbvXxejMA0kw44vU5pg2Iq1OlcyeqmQ+9nI58IAcPMsQs7KF7j6/Mef1snxAfDiAdUiC8giK+Isk0AgtzGHwyt2mtGpKWodkpFG3IOHFOhmSk0HUFBxxIIjcQXGmihN4o943vdvAoAKxggaRoAGAi1ZkAQIwifZbMNTvgTAz3v3eEIEVQEBqAN/IgCAAnUAQdUEFAAANHcI4gIEFBMXLG0mbkyZF2vPV/PHX1PqCYrtcjoW/Z9UI9wav9inUVK33mClLrtCpaEc1tanGp3HrHBiBAAA") format("woff2"); }
+@font-face { font-family: "Latin Modern Sans"; font-weight: bold; font-style: italic; unicode-range: U+2009, U+202F;
+    src: url("data:font/woff2;base64,d09GMgABAAAAAAE4AAoAAAAAAqAAAADwAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAAPAoYOAE2AiQDCgsIAAQgBYEQByAbBwIALgbsJnkYm4OZtEhjzPHLjZcJq/H8/9//fq5zdt+/hlGYBnINGx5TmGj4BJ/vd/pvCPcFrImdcEHG2MBSTvFA9us0/r6aMXSD4wAw8cAifSCabPLNlkFgT5lNkSmy8k/Ra0iMFPEb8FQB1xnF6LkCGjqOnODIu4GxEq0lVPHn/fqJAKCDMYLCCFAgUMmCJEAQvjnd+KfusgH8+bzxhAi6BgJQA/yrCACgQQ2AoCsBDQAA5cGAuICAZuLCSc3EXZTrZm141V9464JuUDzmUoT5odT2cal9gletQC6d3oKcNrlSjQjBWKLWuk1yB4cA") format("woff2"); }
 /* (assets.lua sets these again to TeX Gyre or XCharter, for a document in
    Times or another font they cover) */
 :root { --tex8web-roman: "Latin Modern Roman", serif; --tex8web-sans: "Latin Modern Sans", sans-serif;
@@ -345,6 +373,14 @@ code.verb, code.lstinline { white-space: nowrap; }
    its spaces; text.literal_blocks removes tex4ht's padding spaces, so that
    short blocks do not scroll. */
 div.listing, div.verbatimtabinput { white-space: pre; }
+/* a listing keeps its lines whole, as the PDF does, and a line wider than
+   the column scrolls, as in verbatim. html4.4ht sets pre-wrap. A listing
+   with breaklines wraps, as in the PDF (tex8web-text.tex) */
+pre.lstlisting, pre.lstinputlisting, pre.listings { white-space: pre; }
+/* a token of a listing with breaklines, or a run of tokens between
+   spaces with breakatwhitespace, which the line does not break inside
+   (tex8web-text.tex) */
+.tex8web-lsttoken { white-space: pre; }
 /* a displayed listing in a box in a paragraph, and its caption
    (text.boxed_listings), centered on the line as listings sets it
    (\vcenter), or with boxpos=t at the top of the line (\vtop) and with
@@ -419,6 +455,11 @@ div.thanks { font-style: normal; }
 .abstract p { line-height: calc(var(--tex8web-abstract-leading, 1) * 1lh); }
 section.abstract { margin-inline: 0; }
 .abstract p { margin-inline: var(--tex8web-abstract-left, 0) var(--tex8web-abstract-right, 0); }
+/* (on a narrow screen, and on a page printed narrower than that, the
+   margins are the same shares of the column as of the PDF's text width.
+   The column is the abstract's box, which has no side margins) */
+@media not (min-width: 79.00em) { .abstract p {
+    margin-inline: calc(var(--tex8web-abstract-left-share, 0) * 100%) calc(var(--tex8web-abstract-right-share, 0) * 100%); } }
 /* (a part's or chapter's label, "Chapter 1", sits above the title in a
    separate size, and in memoir in a separate font, unless titlesec formats
    it. The label is a block, spaced from the title as in the class
@@ -553,12 +594,14 @@ h1:is(.partHead, .likepartHead) { text-align: var(--tex8web-part-align, center);
    clears the controls (page.lua), at the same height on any screen. The
    side padding is the gutter of a narrow screen, set on every screen:
    Chrome does not keep the reader's place (scroll anchoring) across a
-   resize that changes the body's margin or padding */
-html body { max-width: var(--tex8web-textwidth); padding-inline: 1.25rem;
+   resize that changes the body's margin or padding. (--tex8web-gutter,
+   in rem, is read by assets.lua for the phone's rule) */
+html body { max-width: var(--tex8web-textwidth); --tex8web-gutter: 1.25rem;
+    padding-inline: var(--tex8web-gutter);
     margin-block-start: 4rem; margin-block-end: 4em;
     /* (the column's width, inside the padding, which a lowered picture
        shrunk to the column is lowered by a share of: text.lua) */
-    --tex8web-column: min(var(--tex8web-textwidth), 100vw - 2.5rem); }
+    --tex8web-column: min(var(--tex8web-textwidth), 100vw - 2 * var(--tex8web-gutter)); }
 /* display math with \abovedisplayskip above and \belowdisplayskip below
    (tex8web-math.tex), less MathJax's padding, which keeps the ink of a
    display that scrolls from being cut off. (This selector outweighs MathJax's,
@@ -636,6 +679,28 @@ figure { margin-inline: 0; }
     padding-block: var(--tex8web-float-sep);
     border-bottom: var(--tex8web-float-midrule) solid; }
 .tex8web-float-ruled > figcaption span.id { font-weight: bold; }
+/* a multicols block (tex8web-text.tex) in the PDF's columns, with the
+   PDF's gap, while each column is as wide as in the PDF: its share of the
+   text (--tex8web-textwidth, which a config may set), less the absolute
+   lengths of the block's room (--tex8web-multicols-less) and its
+   descriptions' indents (--tex8web-multicols-descs times
+   --tex8web-leftmargin, which a config may set), and always
+   in print (@media print, below). On a screen narrower than the text and
+   a scrollbar beside it (--tex8web-phone, assets.lua), one column,
+   without the column breaks, which would set text in a column beside the
+   screen. Below a description's label, which floats (dl.description),
+   as in the PDF: beside it the block would lose a column. (div. outweighs
+   tex4ht's .columns-N and .columnbreak rules, which come later) */
+div.tex8web-multicols { clear: left; column-count: var(--tex8web-multicols-count);
+    column-gap: var(--tex8web-multicols-gap);
+    column-width: calc((var(--tex8web-textwidth) * var(--tex8web-multicols-share)
+        - var(--tex8web-multicols-less, 0em)
+        - var(--tex8web-multicols-descs, 0) * var(--tex8web-leftmargin)
+        - (var(--tex8web-multicols-count) - 1) * var(--tex8web-multicols-gap))
+        / var(--tex8web-multicols-count) - 1px); }
+@media screen and (width < 48.75em) {
+    div.tex8web-multicols { column-count: 1; }
+    div.tex8web-multicols .columnbreak { break-before: auto; } }
 /* minipages and subfigures side by side while the column has room, each
    as wide as in the PDF (--tex8web-share of the text, tex8web-text.tex),
    aligned by its [t], [c], or [b]. They are spread as by \hfill, or evenly
@@ -650,9 +715,46 @@ figure .tex8web-minipages { justify-content: space-evenly; }
 .tex8web-minipages > div { --tex8web-width: calc(var(--tex8web-textwidth) * var(--tex8web-share));
     width: var(--tex8web-width); flex-grow: 1; margin: 0;
     max-width: min(100%, max(var(--tex8web-width),
-        (var(--tex8web-textwidth) + 2.5rem - 100vw) * 1000)); }
+        (var(--tex8web-textwidth) + 2 * var(--tex8web-gutter) - 100vw) * 1000)); }
 .tex8web-minipages > .tex8web-minipage-t { align-self: baseline; }
 .tex8web-minipages > .tex8web-minipage-b { align-self: last baseline; }
+/* subfig's subfloat (tex8web-text.tex), as wide as its content: tex4ht
+   measures a picture in it as 0 wide and a table as the text width. A
+   caption above sits on its last line, as subfig's box does. Its row is
+   a container, so that 100cqi caps a table in it at the column, but not
+   in a table cell, a subfloat, or a box, whose width is its content's.
+   On a phone, where a row may wrap, each subfloat has an em more margin
+   above it, and the row an em less, so that one wrapped below another is
+   at least an em from the caption above it, and a row that does not wrap
+   starts where it does on a wide screen. The row's top then lies over
+   the end of what comes before it. In a ruled float, where the row is a
+   flex item, the row would take the taps there, so only its subfloats,
+   whose boxes start below that end, take taps */
+.tex8web-minipages > .tex8web-subfloat { width: fit-content; min-width: fit-content; flex-grow: 1;
+    max-width: min(100%, max(0px, (var(--tex8web-textwidth) + 2.5rem - 100vw) * 1000));
+    text-align: center;
+    padding-block: var(--tex8web-subfloat-before) var(--tex8web-subfloat-after); }
+.tex8web-minipages:has(> .tex8web-subfloat) { row-gap: 0;
+    --tex8web-subfloat-wrap: min(1em, max(0px, (var(--tex8web-textwidth) + 2.5rem - 100vw) * 1000));
+    margin-top: calc(-1 * var(--tex8web-subfloat-wrap)); pointer-events: none; }
+.tex8web-minipages:has(> .tex8web-subfloat) > * { pointer-events: auto;
+    margin-top: var(--tex8web-subfloat-wrap); padding-top: var(--tex8web-subfloat-before, 0px); }
+.tex8web-minipages:has(> .tex8web-subfloat):not(:is(td, th, .tex8web-subfloat,
+        span.fbox, span.colorbox, .framebox-c, .framebox-l, .framebox-r, span.tcolorbox) *) {
+    container-type: inline-size; }
+.tex8web-subfloat > :not(img) { max-width: 100cqi; }
+.tex8web-subfloat > div.tabular { display: inline-block; vertical-align: middle; }
+.tex8web-subfloat > .tex8web-minipages { display: inline-flex; width: 100%; }
+.tex8web-subfloat > .tex8web-minipages:has(> .tex8web-minipage-c) { vertical-align: middle; }
+/* (an inline block's baseline is its last line; its minipage grows as in
+   a row) */
+.tex8web-subfloat > .tex8web-minipages:has(> .tex8web-minipage-b:only-child) { display: inline-block; }
+.tex8web-subfloat > .tex8web-minipages > .tex8web-minipage-b:only-child { min-width: 100%; }
+.tex8web-subfloat > .caption { width: 0; min-width: 100%; text-align: center; }
+.tex8web-subfloat > .caption > div { display: inline-block; text-align: start; }
+/* (the anchor of its number, which text.lua puts first, at its top, and
+   not on the line of its picture) */
+.tex8web-subfloat > a[id]:empty { display: block; }
 /* a picture drawn as a display, and each page of a PDF included with
    pdfpages (tex8web-text.tex), a page of its own in the PDF: centered on
    a line of its own, with a display's space above and below */
@@ -706,8 +808,8 @@ tr.tex8web-rowskip td { padding: 0; line-height: 0; }
    MathJax character is in MathJax's ZERO font (output/chtml.ts), taller
    than the character. In a last row, these line boxes hang a few px below
    the block */
-div.tabular, div.longtable, pre, div.alltt, div.verbatiminput, div.listing, div.listinginput,
-div.verbatimtabinput { overflow: auto clip; }
+div.tabular, div.longtable, div.supertabular, pre, div.alltt, div.verbatiminput, div.listing,
+div.listinginput, div.verbatimtabinput { overflow: auto clip; }
 /* An auto table grows to fit its pre, leaving nothing to scroll.
    html4.4ht centers the lines of a boxed verbatim, which the PDF sets
    flush left. */
@@ -731,12 +833,39 @@ table.boxedverbatim { table-layout: fixed; text-align: left; }
     mask-position: calc(min(var(--tex8web-hidden-left), var(--tex8web-edge)) - var(--tex8web-edge)) 0,
         calc(-1 * min(var(--tex8web-hidden-right), var(--tex8web-edge))) 0; }
 .tex8web-scrolls:focus-visible { mask-image: none; }
+/* inline math wider than a phone's column (tex8web.js, widen), as a long
+   molecule, scrolls sideways when wider than the line. An inline-flex box
+   keeps its content's baseline when it scrolls, where an inline-block
+   takes its bottom edge. */
+mjx-container[jax="CHTML"]:not([display])[tex8web-wide] {
+    display: inline-flex; max-width: 100%; overflow-x: auto; overflow-y: hidden; }
+/* so does each such part of a formula that breaks, as a \ce, with its
+   pieces on the baseline */
+mjx-wide-part {
+    display: inline-flex; max-width: 100%; overflow-x: auto; overflow-y: hidden; align-items: baseline; }
+/* text kept on such a formula's line, as in ($x$), stays beside it in the
+   column, and the formula shrinks to scroll in the room left. Typeset in
+   the browser, the formula is in a .mathjax-inline */
+.tex8web-nowrap:has(> mjx-container[jax="CHTML"]:not([display])[tex8web-wide],
+        > .mathjax-inline > mjx-container[jax="CHTML"]:not([display])[tex8web-wide]) {
+    display: inline-flex; max-width: 100%; align-items: baseline; }
+.tex8web-nowrap > .mathjax-inline { min-width: 0; }
+/* (in the bar's copy of an entry, no math scrolls: a line too long for
+   the bar ends in an ellipsis) */
+.tex8web-where mjx-container[jax="CHTML"][tex8web-wide], .tex8web-where mjx-wide-part {
+    display: inline; max-width: none; overflow: visible; }
 /* MathJax clips each character to its box, to hide the tall line box of
    its ZERO font, which only a selection shows (output/chtml.ts). Safari
    gives each clipped element a layer, and painting a long page during
    scrolling takes several times as long. (mjx-container outweighs
    MathJax's selector, whose stylesheet comes later) */
 mjx-container :is(mjx-mo, mjx-mi, mjx-mn, mjx-ms, mjx-mtext) > mjx-c { clip-path: none; }
+/* one device pixel, the least thickness of the bar of a radical or a
+   fraction (tex8web.js), so that a browser that snaps a background to
+   device pixels never snaps the bar to none */
+:root { --tex8web-device-pixel: 1px; }
+@media (min-resolution: 2dppx) { :root { --tex8web-device-pixel: .5px; } }
+@media (min-resolution: 3dppx) { :root { --tex8web-device-pixel: calc(1px / 3); } }
 /* the picture viewer (tex8web-page.js): the picture as large as the
    screen allows with a margin (4% of the screen's shorter side, at least
    1rem) and 0.5rem of padding, or zoomed from half to 4 times that,
@@ -871,11 +1000,48 @@ span.tcolorbox > .tcolorbox-title { display: block; }
 /* (a \framebox's width includes its \fboxsep and \fboxrule, as in
    latex.ltx's \@iframebox, and is at most the text's) */
 :is(.framebox-c, .framebox-l, .framebox-r) { box-sizing: border-box; max-width: 100%; }
+/* a box around a table is no wider than the column, and a table wider
+   than the box scrolls inside it (div.tabular above), so that the page
+   does not widen. Each frame around the table is limited, as for a
+   listing. A div.fbox is a block as wide as its content, in place of
+   tex4ht's display: table, which cannot be narrower than its table */
+:is(.fbox, .colorbox):has(div.tabular) { box-sizing: border-box; max-width: 100%; }
+div.fbox:has(div.tabular) { display: block; width: fit-content; }
 /* a table cell's space at each side, \tabcolsep (tex8web-text.tex): at the
    left of td10, at the right of td01 */
 td.td11 { padding-inline: var(--tex8web-tabcolsep); }
 td.td10 { padding-left: var(--tex8web-tabcolsep); }
 td.td01 { padding-right: var(--tex8web-tabcolsep); }
+/* a minipage in a cell of one line (tex8web-text.tex) wraps at its width,
+   as a share of the column. A \parbox's box sets this itself (below). */
+td :is(div.tex8web-minipages, div.minipage) { white-space: normal; }
+/* a formula in a cell of one line stays on it, as MathJax's CSS lets a
+   line break at each mjx-break even inside nowrap. A cell or box that
+   wraps nearer to the formula lets it break. */
+:is(td, div.multicolumn)[style*="white-space:nowrap"] { --tex8web-math-wrap: nowrap; }
+:is(td[style*="white-space:normal"], div.multicolumn[style*="white-space:normal"], .tex8web-parbox,
+    .tex8web-varwidth, div.tex8web-minipages, div.minipage) { --tex8web-math-wrap: normal; }
+td mjx-container[jax="CHTML"] mjx-break { white-space: var(--tex8web-math-wrap, normal); }
+/* a p, m, or b cell, or its \multicolumn (tex8web-text.tex): its share
+   of the column, also in a table wider than the column, which would
+   shrink it. A tabulary's L, C, R, or J cell has the width that
+   tabulary gives its column (text.tabulary). */
+:is(td, div.multicolumn)[style*="--tex8web-share"] { width: calc(var(--tex8web-column) * var(--tex8web-share));
+    min-width: calc(var(--tex8web-column) * var(--tex8web-share)); }
+/* a tabulary's rules and cells as a tabular's (html4.4ht's stylesheet),
+   with no space between its cells, as in the PDF */
+table.tabulary { border-collapse: collapse; border-spacing: 0; }
+/* a tabulary no wider than its width, as a share of the column
+   (tex8web-text.tex): with short cells, it has its natural width */
+table[style*="--tex8web-table-share"] { max-width: calc(var(--tex8web-column) * var(--tex8web-table-share)); }
+/* a \parbox in a cell, or a \multirow with a width (tex8web-text.tex), as a
+   box of its share of the column. A \parbox writes its own vertical-align. */
+.tex8web-parbox { display: inline-block; vertical-align: top; white-space: normal;
+    width: calc(var(--tex8web-column) * var(--tex8web-share)); }
+/* a varwidth box in a cell (tex8web-text.tex): its text's width, at most
+   its share, also in a table wider than the column, which would shrink it */
+.tex8web-varwidth { display: inline-block; white-space: normal; width: max-content;
+    max-width: calc(var(--tex8web-column) * var(--tex8web-share)); }
 /* a dcolumn cell (tex8web-text.tex): the number's part before the
    separator ends where the part from the separator starts. A part without
    a width from TeX keeps its natural width. */
@@ -1295,6 +1461,10 @@ p:has(> a.tex8web-eq-anchor-end:target) + :is(.mathjax-env, .mathjax-block) > mj
    short entry as for one that wraps) */
 .tex8web-toc a { color: inherit; hyphens: manual; }
 .tex8web-toc .tableofcontents > span > a { flex: auto; }
+/* (a link may be narrower than a formula in it too wide for the table
+   of contents, which scrolls there. Any other link is as wide as its
+   widest part that does not break, as a formula) */
+.tex8web-toc .tableofcontents > span > a:has(mjx-container[tex8web-wide], mjx-wide-part) { min-width: 0; }
 .tex8web-toc a[aria-current] { border-radius: 0.2em;
     background-color: var(--tex8web-highlight); }
 /* (hover tint, as on the controls) */
@@ -1480,13 +1650,18 @@ aside.footnotetext p { line-height: calc(var(--tex8web-footnote-leading, 1) * 1l
     .tex8web-controls, .tex8web-toc, .tex8web-preview, .tex8web-viewer, .tex8web-permalink {
         display: none !important; }
     html body { margin-block: 0; padding-inline: 0; --tex8web-column: min(var(--tex8web-textwidth), 100vw); }
+    /* a multicols block in the PDF's columns on a page narrower than the
+       text, as its column breaks would set text past the page's edge */
+    div.tex8web-multicols { column-width: auto; }
     .tex8web-sidenote { top: auto !important; --tex8web-sidenote-room: 0px !important; }
-    mjx-container[display], div.tabular, div.longtable, pre, div.alltt, div.verbatiminput, div.listing,
-    div.listinginput, div.verbatimtabinput, .tex8web-boxed-listing > code { overflow: visible !important; }
+    mjx-container, mjx-wide-part, div.tabular, div.longtable, div.supertabular, pre, div.alltt,
+    div.verbatiminput, div.listing, div.listinginput, div.verbatimtabinput,
+    .tex8web-boxed-listing > code { overflow: visible !important; }
     table.boxedverbatim { table-layout: auto; }
     .tex8web-boxed-listing,
     :is(span.fbox, span.colorbox, .framebox-c, .framebox-l, .framebox-r):has(.tex8web-boxed-listing) {
         max-width: none; }
+    :is(.fbox, .colorbox):has(div.tabular) { max-width: none; }
     .tex8web-scrolls { mask-image: none; }
     .tcolorbox, mjx-container[display], figure, div.table, table { break-inside: avoid; }
     h1, h2, h3, h4, h5, h6 { break-after: avoid; }
@@ -1553,7 +1728,7 @@ div.author, div.date { font-size: calc(12.84404rem / 12); }
 .subsectionHead, .likesubsectionHead { font-size: calc(14rem / 12); margin-top: 1.5em; }
 :root { --tex8web-textwidth: 45em; }
 .tableofcontents { padding-bottom: 1em; }
-:root { --tex8web-abstract-leading: 0.88235; }
-:root { --tex8web-abstract-left: 2.5em; --tex8web-abstract-right: 2.5em; }
+:where(:root) { --tex8web-abstract-leading: 0.88235; }
+:where(:root) { --tex8web-abstract-left: 2.5em; --tex8web-abstract-right: 2.5em; --tex8web-abstract-left-share: 0.05827; --tex8web-abstract-right-share: 0.05827; }
 /* end css.sty */
 
