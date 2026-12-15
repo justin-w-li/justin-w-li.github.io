@@ -1,31 +1,14 @@
-// tex8web's page script: the up link, the theme button, the table of
-// contents (its button, the bar on a narrow screen, the current entry, and
-// the search field), smooth scrolling to links, footnotes beside their
-// marks, preview cards, opened pictures, the fade at the edges of what
-// scrolls sideways, the reader's place on a reload, and, in Safari, the
-// reader's place as the width changes. page.lua and text.lua build the
-// elements used here, and tex8web-head.js adds tex8web-js to <html> before
-// the page is drawn. The page is readable without this script
-// (css/tex8web.css).
+/*! tex8web | (c) 2026 Justin Li | MIT License */
 (() => {
   const root = document.documentElement;
   const target = a => document.getElementById(decodeURIComponent(a.hash.slice(1)));
   const layout = () => getComputedStyle(root).getPropertyValue('--tex8web-layout').trim();
-  // twice css/tex8web.css's --tex8web-fade (in seconds), in ms: after the
-  // fades end
   const faded = () => 2000 * parseFloat(getComputedStyle(root).getPropertyValue('--tex8web-fade'));
-  // an element's text, without the assistive MathML MathJax may add, which
-  // repeats the formula
   const text = el => {
     const copy = el.cloneNode(true);
     copy.querySelectorAll('.tex8web-permalink, mjx-assistive-mml').forEach(node => node.remove());
     return copy.textContent.replace(/\s+/g, ' ').trim();
   };
-  // a copy of a formula, or of an element with formulas, as shown in the
-  // bar, a search result, or a card: no formula that holds parts that
-  // scroll (fade(), below) is a stop for the keyboard there, and a copy has
-  // none of its original's fade marks, which fade() sets again where a
-  // part of it scrolls
   const settled = copy => {
     for (const el of [copy, ...copy.querySelectorAll('mjx-container, mjx-wide-part')]) {
       if (!el.matches('mjx-container, mjx-wide-part')) continue;
@@ -36,15 +19,11 @@
     }
     return copy;
   };
-  // an element as one line of text with copies of its typeset math, without
-  // the styles of the text around it, and without a final period (a
-  // theorem's head has one)
   const shown = el => {
     const line = document.createDocumentFragment();
     const add = el => {
       for (const node of el.childNodes) {
         if (node.nodeType === Node.TEXT_NODE) line.append(node.textContent.replace(/\s+/g, ' '));
-        // skips tex4ht's comments, <!-- tex4ht:ref: x -->
         else if (node.nodeType !== Node.ELEMENT_NODE) continue;
         else if (node.matches('mjx-container')) line.append(settled(node.cloneNode(true)));
         else if (!node.matches('.tex8web-permalink, mjx-assistive-mml')) add(node);
@@ -57,7 +36,6 @@
     if (last?.nodeType === Node.TEXT_NODE) last.textContent = last.textContent.replace(/\.?\s*$/, '');
     return line;
   };
-  // a link in the table of contents as its entry reads: number and title
   const entryText = a => [a.parentElement.querySelector('.tocnumber')?.textContent.trim(), text(a)]
     .filter(Boolean).join(' ');
   const entryShown = a => {
@@ -67,31 +45,12 @@
     return line;
   };
 
-  // a page's address without its fragment, with a folder's index.html as
-  // the folder, as a server gives it (same as in tex8web-head.js)
   const page = url => url.split('#')[0].replace(/\/index\.html$/, '/');
 
-  // the reader's own scrolling, told apart from a followed link's smooth
-  // scroll, which fires only scroll events. A tap, as on the bar, and
-  // scrolling the table of contents leave the page where the link led.
-  const keys = [' ', 'PageUp', 'PageDown', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
-  const scrolled = handler => {
-    for (const type of ['wheel', 'touchmove', 'keydown']) {
-      addEventListener(type, event => {
-        if (type === 'keydown' ? !keys.includes(event.key) || event.target.closest?.('input, textarea')
-          : event.target.closest?.('#tex8web-toc')) return;
-        handler();
-      }, { passive: true });
-    }
-  };
+  const scrolled = handler => addEventListener('tex8web-scrolled', handler);
 
-  // the scroll position set by restore() or anchor(), which is not the
-  // reader's scrolling. bar() reads it at the next scroll event only.
   let kept;
 
-  // The up link goes back in history when the last other page before this
-  // one is the page above, so the reader's place there is kept. Without the
-  // Navigation API, the link loads the page.
   function up() {
     const a = document.querySelector('.tex8web-up');
     if (!a || !window.navigation) return;
@@ -107,9 +66,6 @@
     });
   }
 
-  // the theme: as the reader last chose on any tex8web page (applied by
-  // tex8web-head.js before the page is drawn), or else the system's. The
-  // switch fades unless the reader prefers reduced motion.
   function theme() {
     const button = document.querySelector('.tex8web-theme');
     if (!button) return;
@@ -121,23 +77,76 @@
       button.setAttribute('aria-label', button.title);
     };
     const motion = matchMedia('(prefers-reduced-motion: no-preference)');
+    const icon = button.querySelector('svg');
+    const [disc, rays] = icon.querySelectorAll('.tex8web-sun');
+    const sun = disc.getAttribute('d'), numbers = d => d.match(/-?[\d.]+/g).map(Number);
+    const from = numbers(sun), to = numbers(icon.querySelector('.tex8web-moon').getAttribute('d'));
+    const round = v => +v.toFixed(2);
+    const at = (r, a) => `${round(12 + r * Math.cos(a))} ${round(12 + r * Math.sin(a))}`;
+    const draw = s => {
+      let i = 0;
+      disc.setAttribute('d', sun.replace(/-?[\d.]+/g, () => { const v = from[i] + (to[i] - from[i]) * s; i++; return round(v); }));
+      let d = '';
+      for (let k = 0; k < 8; k++) d += `M${at(8, (k + s) * Math.PI / 4)}L${at(8 + 1.9 * (1 - s), (k + s) * Math.PI / 4)}`;
+      rays.setAttribute('d', d);
+      rays.setAttribute('opacity', Math.min(1, (1 - s) * 5));
+    };
+    let shown = current() === 'dark' ? 1 : 0, run = 0;
+    const reshape = () => {
+      const start = shown, end = current() === 'dark' ? 1 : 0, mine = ++run;
+      const settle = () => {
+        shown = end;
+        icon.classList.remove('tex8web-morphing');
+        draw(0);
+      };
+      if (!motion.matches) return settle();
+      icon.classList.add('tex8web-morphing');
+      draw(start);
+      const ease = t => t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
+      let t0;
+      const frame = now => {
+        if (run !== mine) return;
+        t0 ??= now;
+        const t = Math.min(1, (now - t0) / 300);
+        shown = start + (end - start) * ease(t);
+        if (t < 1) {
+          draw(shown);
+          requestAnimationFrame(frame);
+        } else settle();
+      };
+      requestAnimationFrame(frame);
+    };
     const flip = () => {
       root.dataset.theme = current() === 'dark' ? 'light' : 'dark';
       try { localStorage.setItem('tex8web-theme', root.dataset.theme); } catch {}
       label();
     };
+    const fromThemes = ['tex8web-from-light', 'tex8web-from-dark'];
+    let cover;
     button.addEventListener('click', () => {
-      if (document.startViewTransition && motion.matches) document.startViewTransition(flip);
-      else flip();
+      cover?.remove();
+      root.classList.remove(...fromThemes);
+      if (motion.matches) {
+        const mine = cover = document.createElement('div');
+        cover.className = 'tex8web-cover';
+        root.classList.add(`tex8web-from-${current()}`);
+        document.body.append(cover);
+        cover.addEventListener('transitionend', () => {
+          mine.remove();
+          if (cover === mine) root.classList.remove(...fromThemes);
+        });
+        requestAnimationFrame(() => requestAnimationFrame(() => mine.classList.add('tex8web-fading')));
+      }
+      flip();
+      reshape();
     });
-    system.addEventListener('change', label);
+    system.addEventListener('change', () => {
+      label();
+      if (!root.dataset.theme) reshape();
+    });
     label();
   }
 
-  // On a wide screen, the table of contents button hides or shows the column
-  // (css/tex8web.css), as the reader last chose on any tex8web page (applied
-  // by tex8web-head.js). On a narrow screen, the button opens the drawer
-  // through its popovertarget.
   function column() {
     const button = document.querySelector('.tex8web-contents');
     if (!button) return;
@@ -155,7 +164,6 @@
     };
     button.addEventListener('click', event => {
       if (layout() !== 'wide') return;
-      // cancelling the click cancels the popovertarget's opening
       event.preventDefault();
       clearTimeout(timer);
       root.classList.add('tex8web-toggling');
@@ -171,13 +179,6 @@
     label();
   }
 
-  // the controls, in a bar across the top on a narrow screen
-  // (css/tex8web.css): hidden while the reader scrolls down, shown as soon as
-  // they scroll up. A link's jump is not the reader's scrolling: after a
-  // followed link, Back or Forward, or a load with a hash, the bar is hidden
-  // until the reader scrolls, as the target lands where the bar would be,
-  // unless the page is at its very top. When the window goes from wide to
-  // narrow, the bar is hidden unless the page is at its top.
   function bar() {
     const controls = document.querySelector('.tex8web-controls');
     if (!controls) return;
@@ -190,7 +191,6 @@
       jumped = true;
       away();
     };
-    // (target() throws on a hash that does not decode, as a reader may type)
     try {
       jumped = performance.getEntriesByType('navigation')[0]?.type === 'navigate' && Boolean(target(location));
     } catch {}
@@ -201,14 +201,9 @@
     addEventListener('hashchange', jump);
     addEventListener('popstate', jump);
     scrolled(() => { jumped = false; });
-    // The browser restores the reader's place, or scrolls to a link's #,
-    // right before the load event, and fires the scroll event a frame later.
-    // That scroll is not the reader's, so the bar keeps its state, without
-    // transitions, until two frames after the load.
     let settled = false;
     controls.style.transition = 'none';
     atTop();
-    // (a load with a hash: the bar hidden a frame before transitions return)
     const settle = () => requestAnimationFrame(() => {
       if (jumped) away();
       requestAnimationFrame(() => {
@@ -219,13 +214,6 @@
     });
     if (document.readyState === 'complete') settle();
     else addEventListener('load', settle);
-    // Hidden only on a narrow screen: the browser may restyle the page for a
-    // narrow screen before the resize event, and a bar already hidden would
-    // then vanish instead of fading. Ignored: the scrolling that keeps the
-    // reader's place as the width changes, and the return to that place on
-    // a reload (restore()). Safari on iOS bounces past the page's ends and
-    // jitters a pixel or two back as its own bars grow or shrink, so a
-    // change of direction counts only after 10px.
     addEventListener('scroll', () => {
       atTop();
       const end = document.documentElement.scrollHeight - innerHeight;
@@ -242,9 +230,6 @@
         last = scrollY;
       }
     }, { passive: true });
-    // The layouts switch at once when the window crosses the breakpoint.
-    // With transitions, the table of contents column would slide away as a
-    // drawer, and the bar would slide in.
     const toc = document.getElementById('tex8web-toc');
     addEventListener('resize', () => {
       const now = layout();
@@ -261,15 +246,6 @@
     });
   }
 
-  // The reader's place on a reload. Chrome returns to it before the web
-  // fonts arrive (no fonts are preloaded from disk: tex8web-fonts.js), and
-  // its scroll anchoring then moves the page as they swap in, further on
-  // each reload. So the place is saved as the page is left, and returned
-  // to once the fonts are loaded. The return is skipped once the reader
-  // scrolls, clicks, or follows a link, and when the width or the page's
-  // height differs, which would put other text there. Back and Forward are
-  // left to the browser: the place is saved by path, which other entries
-  // in the history may share.
   function restore() {
     const key = `tex8web-place ${location.pathname}`;
     addEventListener('pagehide', () => {
@@ -283,7 +259,6 @@
     scrolled(move);
     addEventListener('hashchange', move);
     addEventListener('pointerdown', move);
-    // (fonts.ready after the load: the fonts may not be requested yet)
     new Promise(done => document.readyState === 'complete' ? done() : addEventListener('load', done, { once: true }))
       .then(() => document.fonts.ready)
       .then(() => requestAnimationFrame(() => {
@@ -294,34 +269,25 @@
       }));
   }
 
-  // In Chrome and Firefox, scroll anchoring keeps the reader's place as the
-  // width changes. Safari has none, so there the line a quarter down the
-  // window, read once the scrolling stops, is put back where it was.
   function anchor() {
-    if (CSS.supports('overflow-anchor', 'auto')) return;
     let line, width = innerWidth, timer;
-    // Between blocks, the caret is put in the nearest text, in Safari as in
-    // Chrome. A caret in math has an empty box, so the element at the caret
-    // is read instead. The element at the point would be the block around
-    // both, as the page's main element when the next block is a display.
+    const caret = (x, y) => {
+      if (document.caretRangeFromPoint) return document.caretRangeFromPoint(x, y);
+      const at = document.caretPositionFromPoint(x, y);
+      if (!at) return null;
+      const range = document.createRange();
+      range.setStart(at.offsetNode, at.offset);
+      return range;
+    };
     const read = () => {
       const box = document.body.getBoundingClientRect(), x = (box.left + box.right) / 2, y = innerHeight / 4;
-      const range = document.caretRangeFromPoint(x, y);
-      let at = range;
+      const range = caret(x, y);
+      let at = range, below = y;
       if (!range?.getBoundingClientRect().height) {
         const node = range ? range.startContainer.childNodes[range.startOffset] ?? range.startContainer
           : document.elementFromPoint(x, y);
         at = node instanceof Element ? node : node?.parentElement;
       }
-      // A multicols block from the window's top to the line may change its
-      // number of columns with the width (css/tex8web.css), and a column
-      // after the first then moves below the first. The line is then the
-      // block's first line of text at the window's top or below it, which
-      // stays as far from the text above the block. A text that starts
-      // above the top may run on into the next column, so the place is the
-      // first character of its first line box at the top or below it,
-      // found by a search over the characters' boxes (a point on the line
-      // may be under the bar).
       const block = [...document.querySelectorAll('div.tex8web-multicols')].find(block => {
         const box = block.getBoundingClientRect();
         return box.bottom > 0 && box.top < y;
@@ -336,8 +302,6 @@
           const rows = [...range.getClientRects()];
           const row = rows.findIndex(box => box.height && box.bottom > 0);
           if (row < 0) continue;
-          // whether the first character from k on that is not blank is on
-          // that line box or a later one, with the range set to it
           const after = k => {
             const i = text.data.slice(k).search(/\S/);
             if (i < 0) return true;
@@ -355,41 +319,39 @@
             else low = mid + 1;
           }
           after(low);
-          at = range;
+          const style = getComputedStyle(block), edges = block.getBoundingClientRect(), gap = parseFloat(style.columnGap);
+          const start = edges.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+          const room = edges.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight) - start;
+          const n = Math.max(1, Math.min(Number(style.columnCount), Math.floor((room + gap) / (parseFloat(style.columnWidth) + gap))));
+          const column = part => Math.floor((part.getBoundingClientRect().left - start + gap / 2) / ((room + gap) / n));
+          if (!at || !block.contains(at.startContainer ?? at) || column(at) !== column(range)) {
+            at = range;
+            below = 0;
+          }
           break;
         }
       }
-      if (at) line = { at, top: at.getBoundingClientRect().top };
+      if (at) line = { at, fraction: below / innerHeight, top: at.getBoundingClientRect().top - below };
     };
     addEventListener('scroll', () => {
       clearTimeout(timer);
       timer = setTimeout(read, 150);
     }, { passive: true });
-    // not when only the height changes, as on iOS when Safari's bars grow
-    // or shrink during scrolling
     addEventListener('resize', () => {
       if (innerWidth === width) return;
       width = innerWidth;
       if (!line) return;
-      scrollBy({ top: line.at.getBoundingClientRect().top - line.top, behavior: 'instant' });
+      scrollBy({ top: line.at.getBoundingClientRect().top - line.fraction * innerHeight - line.top, behavior: 'instant' });
       kept = scrollY;
     });
   }
 
-  // Scrolling to a link's target is smooth once the reader has followed a
-  // link (css/tex8web.css), so the return to the reader's place on a reload
-  // is not.
   function smooth() {
     document.addEventListener('click', event => {
       if (event.target.closest?.('a[href*="#"]')) root.classList.add('tex8web-smooth');
     });
   }
 
-  // footnotes beside the text (floated there by css/tex8web.css on a wide
-  // screen): each level with its mark, or below the footnote above it.
-  // Placed again whenever the layout changes (pictures, fonts, the width).
-  // css/tex8web.css stops stacking them while tex8web-sidenotes is on the
-  // root.
   function sidenotes() {
     const notes = [...document.querySelectorAll('.tex8web-sidenote')]
       .map(note => {
@@ -420,13 +382,6 @@
     new ResizeObserver(place).observe(document.body);
   }
 
-  // An inline formula whose parts scroll (mjx-wide-part, tex8web.js) is a
-  // stop for the keyboard (fade, below), and so is a link with such a
-  // formula, as an entry of the table of contents. The parts are in the
-  // formula's hidden output, which the arrow keys do not reach, so they
-  // scroll the parts here, and a formula in a link that scrolls whole
-  // (tex8web-wide). An arrow with a modifier, as Alt+Left for Back or
-  // Shift+Right for a selection, is left to the browser.
   const wideBoxes = 'mjx-wide-part, mjx-container[tex8web-wide]';
   document.addEventListener('keydown', event => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -437,12 +392,6 @@
     event.preventDefault();
     for (const part of parts) part.scrollBy({left: step});
   });
-  // In a page typeset in the browser, with the speech turned on in
-  // MathJax's menu, MathJax's explorer takes the arrow keys on a formula,
-  // to select its pieces in turn, and stops the event above. After each
-  // key, each part that scrolls shows what is selected in it, from its
-  // start when it is wider than the part. The explorer marks a selected
-  // piece with a class, or with an attribute when it draws a box around it.
   document.addEventListener('keydown', event => {
     const math = event.target.closest?.('mjx-container.mjx-explorer-active');
     if (!math?.querySelector('mjx-wide-part')) return;
@@ -458,17 +407,9 @@
     });
   }, true);
 
-  // What scrolls sideways fades out at each edge with more hidden past it
-  // (css/tex8web.css). Each such element is marked with how much is hidden
-  // on each side. The marks are updated when the layout changes, and by a
-  // scroll listener on each element, so scrolling the page runs none of
-  // these listeners.
   const scrolling = 'mjx-container[display], mjx-container[tex8web-wide], mjx-wide-part, div.tabular, div.longtable, div.supertabular, pre, div.alltt, div.verbatiminput, div.listing, div.listinginput, div.verbatimtabinput, .tex8web-boxed-listing > code';
   const listening = new WeakSet(), stops = new WeakSet();
   function fade(elements) {
-    // All measured, then all marked: a mark between two measures would make
-    // the second restyle the page, a third of a second on a phone for a long
-    // page's displays.
     const hidden = elements.map(element => {
       const width = element.scrollWidth - element.clientWidth;
       return width > 0 ? [width, element.scrollLeft] : null;
@@ -483,14 +424,6 @@
       listening.add(element);
       element.addEventListener('scroll', () => fade([element]), { passive: true });
     });
-    // A formula is a stop for the keyboard only while a part of it
-    // scrolls. MathJax's menu, in a page typeset in the browser, makes each
-    // formula a stop already, and that stop is kept. A copy in the bar's
-    // button, a search result's link, or a card is not a stop (settled),
-    // and nor is a formula in a link, which is the stop: a stop in a link
-    // takes Enter from it. Chrome makes a box that scrolls a stop when
-    // nothing in it is one, and so a formula in a link that scrolls whole
-    // is marked as none.
     for (const element of elements) {
       if (element.matches('mjx-container[tex8web-wide]:not([tabindex])') && element.closest('a[href]')) element.tabIndex = -1;
     }
@@ -510,22 +443,11 @@
   }
 
   function edges() {
-    // queried each time: MathJax in the browser makes the math's containers
-    // later, as ui/lazy brings the math into view
     const all = () => fade([...document.querySelectorAll(scrolling)]);
     new ResizeObserver(all).observe(document.body);
-    // late fonts change the math's width, but not always the page's size
     document.fonts.addEventListener('loadingdone', all);
   }
 
-  // the table of contents: the entry of the section being read (the last
-  // heading above a line, or the heading a link led to) is marked, and its
-  // section's subsections shown. On a narrow screen, that entry is copied
-  // into the bar (css/tex8web.css) once the first heading is reached. The
-  // drawer closes when a link is followed. A chevron after each section with
-  // subsections shows or hides them with a slide. Sections the reader opens
-  // stay open. The section being read opens on reaching it and closes on
-  // leaving it.
   function contents() {
     const toc = document.getElementById('tex8web-toc');
     if (!toc) return;
@@ -536,8 +458,6 @@
     const where = document.querySelector('.tex8web-where');
     const isSection = el => el.matches('.sectionToc, .likesectionToc, .chapterToc, .likechapterToc, .appendixToc, .partToc, .likepartToc');
     const motion = matchMedia('(prefers-reduced-motion: no-preference)');
-    // tex4ht's entries are siblings, between <br />s: a section's, then its
-    // subsections'
     const under = section => {
       const rows = [];
       for (let el = section.nextElementSibling; el && !isSection(el); el = el.nextElementSibling) {
@@ -545,29 +465,23 @@
       }
       return rows;
     };
-    // A section's subsections shown or hidden at once. The function returned
-    // slides them from their former state, so that the layout at its end
-    // can be measured first.
     const show = (section, open) => {
       const rows = under(section);
       section.querySelector('.tex8web-toc-more')?.setAttribute('aria-expanded', open);
-      // the first entries, subsections before any section, are shown by the
-      // class on each entry
       if (!isSection(section)) section.classList.toggle('tex8web-open', open);
       for (const row of rows) {
         row.getAnimations().forEach(animation => animation.cancel());
         row.classList.toggle('tex8web-open', open);
       }
-      return () => slide(rows, open);
+      return duration => slide(rows, open, duration);
     };
-    // each row clipped to its box as it grows, with clip-path, which animates
-    const slide = (rows, open) => {
+    const slide = (rows, open, duration = faded() / 2) => {
       rows.forEach(row => row.classList.add('tex8web-open'));
       for (const row of rows) {
         const top = getComputedStyle(row).paddingTop;
         const shut = { height: '0px', paddingTop: '0px', clipPath: 'inset(0)' };
         const full = { height: `${row.getBoundingClientRect().height - parseFloat(top)}px`, paddingTop: top, clipPath: 'inset(0)' };
-        const animation = row.animate(open ? [shut, full] : [full, shut], { duration: faded() / 2, easing: 'ease', fill: 'forwards' });
+        const animation = row.animate(open ? [shut, full] : [full, shut], { duration, easing: 'ease', fill: 'forwards' });
         animation.onfinish = () => {
           if (!open) row.classList.remove('tex8web-open');
           animation.cancel();
@@ -584,62 +498,38 @@
       button.setAttribute('aria-label', `Subsections of ${link ? entryText(link) : section.textContent.trim()}`);
       section.append(button);
     }
-    // sections the reader opened
     const kept = new Set();
-    // followed: the entry a link led to, kept until the reader scrolls or
-    // its heading, once seen, leaves the screen
     let current, opened, followed, seen;
-    // aimed: the target of a link followed, until the scrolling stops (aim()),
-    // or the root for a link to the page's top, such as the title's;
-    // down: the page scrolls down to it
     let aimed, down;
-    // the layout, read once and on each resize: layout() in update(), after
-    // its changes, would restyle the whole page
     let wide = layout() === 'wide';
     addEventListener('resize', () => { wide = layout() === 'wide'; });
-    // an entry's row, and its section's: for subsections before the first
-    // section, the first entry
     const rowOf = a => a.closest('.tableofcontents > span');
     const sectionOf = a => {
       let section = rowOf(a);
       while (section.previousElementSibling && !isSection(section)) section = section.previousElementSibling;
       return section;
     };
-    // clock: the motion of place(), whose progress the box's scrolling
-    // follows. again: place() is called again when it ends. still: no
-    // motion before the reader's first input, as the page loads and is
-    // scrolled back to the reader's place.
-    let clock, frame, again, still = true;
+    let lead = sectionOf(entries[0].a);
+    if (isSection(lead)) lead = null;
+    let clock, frame, again, still = true, browsed, atTop = true;
     for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart']) {
       addEventListener(type, () => { still = false; }, { capture: true, passive: true, once: true });
     }
-    // The current entry's section is opened and the others closed, except
-    // those the reader opened. While a link scrolls the page, the sections
-    // are the link's target's, so they change only once: the section of the
-    // target's entry, or of the last entry before the target. The box
-    // is then scrolled as little as shows the section's entry, its open
-    // subsections, and the entry, or the entry alone if they do not fit.
-    // The scroll is measured with the sections as they end, and follows the
-    // rows' slides at their progress, so that the entries in view move with
-    // them. A change while one moves waits for its end.
     const place = now => {
       if (clock && !now) {
         again = true;
         return;
       }
       const entry = !aimed ? current : entries.findLast(entry => entry.heading === aimed
-        || entry.heading.compareDocumentPosition(aimed) & Node.DOCUMENT_POSITION_FOLLOWING) ?? entries[0];
-      const section = sectionOf(entry.a), from = toc.scrollTop, slides = [];
+        || entry.heading.compareDocumentPosition(aimed) & Node.DOCUMENT_POSITION_FOLLOWING);
+      const section = entry ? sectionOf(entry.a) : lead, from = toc.scrollTop, slides = [];
       if (section !== opened) {
         if (opened && !kept.has(opened)) slides.push(show(opened, false));
-        if (!kept.has(section)) slides.push(show(section, true));
+        if (section && !kept.has(section)) slides.push(show(section, true));
         opened = section;
       }
-      // Nothing to scroll in the hidden column or the closed drawer, which
-      // are not drawn, or while search results replace the entries. Their
-      // entries' boxes would lay out the whole page.
       if (wide ? root.classList.contains('tex8web-toc-hidden') : !toc.matches(':popover-open')) return;
-      if (!section.getClientRects().length) return;
+      if (!(section ?? toc.querySelector('.tableofcontents')).getClientRects().length) return;
       cancelAnimationFrame(frame);
       const edge = parseFloat(getComputedStyle(toc).scrollPaddingTop);
       const origin = toc.getBoundingClientRect().top + toc.clientTop - toc.scrollTop;
@@ -647,19 +537,26 @@
         const box = el.getBoundingClientRect();
         return [box.top - origin - edge, box.bottom - origin + edge - toc.clientHeight];
       };
-      const shown = under(section).filter(row => row.getClientRects().length);
-      const [top] = span(section), [, bottom] = span(shown.at(-1) ?? section);
-      const row = rowOf(entry.a), [first, last] = span(row.getClientRects().length ? row : section);
-      // (the title, at the box's top, for a link to the page's top)
-      let to = aimed === root ? 0 : bottom <= top ? Math.min(top, Math.max(from, bottom)) : Math.min(first, Math.max(last, top));
+      let to = 0;
+      if (entry) {
+        const shown = under(section).filter(row => row.getClientRects().length);
+        const [top] = span(section), [, bottom] = span(shown.at(-1) ?? section);
+        const row = rowOf(entry.a).getClientRects().length ? rowOf(entry.a) : section, [first, last] = span(row);
+        const box = row.getBoundingClientRect(), at = box.top - origin - from, high = toc.clientHeight;
+        if (now || (!aimed && (at < edge || at + box.height > high - edge)) || section !== browsed) browsed = null;
+        const want = browsed || aimed || (at >= high / 5 && at <= 3 * high / 5) ? from : from + at - high / 3;
+        to = atTop && !aimed && !followed ? Math.max(0, last)
+          : bottom <= top ? Math.min(top, Math.max(want, bottom))
+          : Math.min(first, Math.max(last, from + at - top <= 3 * high / 5 ? Math.min(want, top) : want));
+      }
       to = Math.max(0, Math.min(to, toc.scrollHeight - toc.clientHeight));
+      if (!slides.length && Math.abs(to - from) < 2) to = from;
       const moving = !now && !still && motion.matches && !toc.classList.contains('tex8web-toc-all');
-      if (moving) slides.forEach(slide => slide());
+      const duration = faded() / 2 * Math.min(2, Math.max(1.25, Math.abs(to - from) / 100));
+      if (moving) slides.forEach(slide => slide(duration));
       toc.scrollTop = moving ? from : to;
-      if (!moving || (!slides.length && Math.abs(to - from) < 1)) return;
-      // (the motion's own clock in its frames: clock is cleared as it
-      // finishes, before the frame callbacks)
-      const tick = clock = new Animation(new KeyframeEffect(null, null, { duration: faded() / 2, easing: 'ease', fill: 'forwards' }));
+      if (!moving || (!slides.length && to === from)) return;
+      const tick = clock = new Animation(new KeyframeEffect(null, null, { duration, easing: 'ease', fill: 'forwards' }));
       tick.play();
       const step = () => {
         toc.scrollTop = from + (to - from) * tick.effect.getComputedTiming().progress;
@@ -674,15 +571,13 @@
         }
       });
     };
-    // the reader scrolling the box stops its scrolling; changes still wait
-    // for the slides' end
-    for (const type of ['wheel', 'touchstart']) {
-      toc.addEventListener(type, () => cancelAnimationFrame(frame), { passive: true });
+    for (const type of ['wheel', 'touchstart', 'keydown']) {
+      toc.addEventListener(type, () => {
+        cancelAnimationFrame(frame);
+        browsed = current && sectionOf(current.a);
+      }, { passive: true });
     }
     const update = () => {
-      // The line is a quarter down the screen, and moves to the bottom over
-      // the last screen of scrolling, or over all of it if shorter, so that
-      // each heading crosses it, the last at the end.
       const max = root.scrollHeight - innerHeight, ramp = Math.min(max, innerHeight);
       const line = innerHeight / 4 + (ramp > 0 ? 0.75 * innerHeight * Math.max(0, scrollY - max + ramp) / ramp : 0);
       if (followed) {
@@ -694,24 +589,28 @@
       for (const entry of entries) {
         if (entry.heading.getBoundingClientRect().top > line) break;
         reading = entry;
-        // not past the entry the page scrolls down to, which it would
-        // otherwise leave for once the scrolling stops
         if (down && entry.heading === aimed) break;
       }
-      if (where) where.hidden = !followed && reading.heading.getBoundingClientRect().top > line;
-      reading = followed || reading;
-      if (reading === current) return;
+      const before = reading.heading.getBoundingClientRect().top > line;
+      if (where) where.hidden = !followed && before;
+      reading = followed || (before ? null : reading);
+      const above = scrollY <= 0 || before;
+      if (reading === current) {
+        if (above !== atTop) {
+          atTop = above;
+          place();
+        }
+        return;
+      }
+      atTop = above;
       current?.a.removeAttribute('aria-current');
       current = reading;
-      current.a.setAttribute('aria-current', 'location');
-      if (where) where.replaceChildren(entryShown(current.a));
+      current?.a.setAttribute('aria-current', 'location');
+      if (where && current) where.replaceChildren(entryShown(current.a));
       toc.querySelector('.tex8web-reading')?.classList.remove('tex8web-reading');
-      sectionOf(current.a).classList.add('tex8web-reading');
+      if (current) sectionOf(current.a).classList.add('tex8web-reading');
       place();
     };
-    // A followed link: the entries track the page as it scrolls there, and
-    // the link's entry is marked once the scrolling stops, as a heading on
-    // the last screen may never reach the line
     let pending = false, timer;
     const wait = () => {
       clearTimeout(timer);
@@ -729,47 +628,41 @@
       place();
       wait();
     };
-    addEventListener('scroll', () => {
-      if (aimed) wait();
+    const soon = () => {
       if (pending) return;
       pending = true;
       requestAnimationFrame(() => { pending = false; update(); });
+    };
+    addEventListener('scroll', () => {
+      if (aimed) wait();
+      soon();
     }, { passive: true });
     const follow = heading => {
       followed = entries.find(entry => entry.heading === heading);
       seen = false;
       update();
     };
-    // the heading in the address, where a hash typed by the reader may not
-    // decode
     const hashed = () => {
       try { return target(location); } catch { return null; }
     };
     update();
-    // A page loaded with a hash: its heading, if it is on screen once the
-    // page is scrolled to it, or back to the reader's place on a reload
-    // (bar())
     const loaded = () => requestAnimationFrame(() => requestAnimationFrame(() => {
       const box = hashed()?.getBoundingClientRect();
       if (box && box.bottom > 0 && box.top < innerHeight) follow(hashed());
     }));
     if (document.readyState === 'complete') loaded();
     else addEventListener('load', loaded);
-    // (not the empty hash a link to the page's top leaves)
     addEventListener('hashchange', () => {
       if (location.hash || aimed !== root) aim(hashed());
     });
-    // also a link to the heading already in the address, which changes no
-    // hash; not one a preview card's first tap kept from being followed.
-    // A link in the table of contents or its search results replaces the
-    // page's entry in history, so that Back leaves the page after a search
-    // through it.
     document.addEventListener('click', event => {
       const a = event.target.closest?.('a[href*="#"]');
       if (!a || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      if (a.getAttribute('href') === '#') aim(root);
-      else if (here(a)) aim(here(a));
-      else return;
+      const heading = a.getAttribute('href') === '#' ? root : here(a);
+      if (!heading) return;
+      const entry = toc.contains(a) && entries.find(entry => entry.heading === heading);
+      browsed = entry ? sectionOf(entry.a) : null;
+      aim(heading);
       if (toc.contains(a)) {
         event.preventDefault();
         location.replace(a.href);
@@ -782,10 +675,10 @@
       update();
       place();
     });
-    // MathJax in the browser typesets an entry's math after the bar's copy
-    // is made, and an entry in the closed drawer only when the drawer opens
     if (where) {
-      new MutationObserver(() => where.replaceChildren(entryShown(current.a)))
+      new MutationObserver(() => {
+        if (current) where.replaceChildren(entryShown(current.a));
+      })
         .observe(toc.querySelector('.tableofcontents'), { childList: true, subtree: true });
     }
     toc.addEventListener('click', event => {
@@ -798,14 +691,6 @@
       }
       if (event.target.closest('a') && toc.matches(':popover-open')) toc.hidePopover();
     });
-    // Every entry is shown, without chevrons, when all entries fit in the
-    // column or drawer without scrolling (css/tex8web.css). Measured with all
-    // entries shown and the search results hidden, so the result does not
-    // depend on what is open. The box is measured at its height with a
-    // phone's URL bar shown: the box grows as the URL bar hides during
-    // scrolling, which must not change what is shown. Measured again when
-    // fonts arrive and when MathJax in the browser typesets the entries,
-    // which changes their heights but not the box's.
     const list = toc.querySelector('.tableofcontents');
     const fit = () => {
       const results = toc.querySelector('.tex8web-toc-results');
@@ -813,7 +698,6 @@
       if (filtering) [list.hidden, results.hidden] = [false, true];
       toc.classList.add('tex8web-toc-all');
       toc.style.marginBottom = 'calc(100dvh - 100svh)';
-      // (the space after the last entry may be hidden)
       const fits = toc.scrollHeight - parseFloat(getComputedStyle(toc).paddingBottom) <= toc.clientHeight;
       toc.style.marginBottom = '';
       if (filtering) [list.hidden, results.hidden] = [true, false];
@@ -821,9 +705,7 @@
       toc.scrollTop = top;
     };
     document.fonts.addEventListener('loadingdone', fit);
-    // The hidden column is not scrolled either, so its entry is scrolled to
-    // when the column is shown, or when the window is widened while the
-    // drawer is closed: the box's height then grows from 0.
+    new ResizeObserver(soon).observe(document.body);
     let height = 0;
     new ResizeObserver(([entry]) => {
       fit();
@@ -831,36 +713,21 @@
       height = entry.contentRect.height;
     }).observe(toc);
     new MutationObserver(fit).observe(list, { childList: true, subtree: true });
-    // the fades at the box's ends (css/tex8web.css): how much of the entries
-    // is hidden above and below the box, its padding aside. The padding is
-    // read when the box or the entries change size, not on each scroll.
     let pad = [0, 0];
     const ends = () => {
       const below = toc.scrollHeight - toc.clientHeight - toc.scrollTop;
       toc.style.setProperty('--tex8web-hidden-top', `${Math.max(0, toc.scrollTop - pad[0])}px`);
       toc.style.setProperty('--tex8web-hidden-bottom', `${Math.max(0, below - pad[1])}px`);
+      toc.classList.toggle('tex8web-toc-scrolls', toc.scrollHeight - pad[1] > toc.clientHeight);
     };
     toc.addEventListener('scroll', ends, { passive: true });
-    // The math that scrolls in the entries (edges()) is measured here too:
-    // the drawer's opening, a section's entries shown, and the search
-    // results do not resize the body.
     const sized = new ResizeObserver(() => {
       fade([...toc.querySelectorAll(scrolling)]);
       const style = getComputedStyle(toc);
       pad = [parseFloat(style.paddingTop), parseFloat(style.paddingBottom)];
       ends();
     });
-    // (the search results are made by filter(), which runs first)
     for (const box of [toc, ...toc.querySelectorAll('.tableofcontents, .tex8web-toc-results')]) sized.observe(box);
-    // The closed drawer is not scrolled (update()), so its entry is scrolled
-    // to as it opens, in the frame before it is first drawn. A microtask
-    // after beforetoggle runs while the drawer is still closed when the
-    // button opens it, and Chrome dispatches toggle a frame late. Whether
-    // all entries fit is measured first: the closed drawer's empty box fits
-    // them all, and the ResizeObserver measures the open drawer only after
-    // the frame's callbacks.
-    // A closing drawer is drawn until it has slid out (css/tex8web.css).
-    // Safari on iPhone ignores a transition of display, which would keep it.
     toc.addEventListener('beforetoggle', event => {
       if (event.newState === 'open') requestAnimationFrame(() => { fit(); place(true); });
       else if (getComputedStyle(toc).transitionDuration !== '0s') toc.classList.add('tex8web-closing');
@@ -870,10 +737,6 @@
     };
     toc.addEventListener('transitionend', closed);
     toc.addEventListener('transitioncancel', closed);
-    // A tap beside the drawer closes it and does nothing else. The popover
-    // closes on the tap's pointerup but lets its click through, and Safari
-    // on iPhone sends that click after the drawer has closed. A tap on the
-    // contents button leaves the drawer open until its click closes it.
     let outside = false;
     document.addEventListener('pointerdown', event => {
       outside = toc.matches(':popover-open') && !toc.contains(event.target);
@@ -887,11 +750,6 @@
     }, true);
   }
 
-  // the search field: in place of the entries, the headings, theorems and
-  // boxes with # links, and terms (\WebTerm) whose text has every word typed,
-  // ignoring case, accents, and MathJax's letter styles (𝜎 is σ). The arrow
-  // keys choose a result, from the first, with the focus kept in the field
-  // (a combobox), and Enter follows the result chosen.
   function filter() {
     const toc = document.getElementById('tex8web-toc');
     const input = toc?.querySelector('.tex8web-toc-filter');
@@ -908,9 +766,6 @@
     input.setAttribute('aria-autocomplete', 'list');
     input.setAttribute('aria-expanded', 'false');
     const fold = s => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
-    // a Greek letter or symbol also by its TeX name, which the typeset page
-    // no longer has: σ by sigma, and ε by varepsilon, which epsilon also
-    // matches
     const names = { α: 'alpha', β: 'beta', γ: 'gamma', δ: 'delta', ε: 'varepsilon', ζ: 'zeta', η: 'eta',
       θ: 'vartheta', ι: 'iota', κ: 'kappa', λ: 'lambda', μ: 'mu', ν: 'nu', ξ: 'xi', π: 'varpi', ρ: 'varrho',
       σ: 'varsigma', τ: 'tau', υ: 'upsilon', φ: 'varphi', χ: 'chi', ψ: 'psi', ω: 'omega',
@@ -919,11 +774,8 @@
       const folded = fold(label);
       return `${folded}\n${[...folded].map(c => names[c] ?? c).join('')}`;
     };
-    // numbered theorems and boxes, found by their # links (page.lua)
     const theorems = '.newtheorem, .tcolorbox';
     const theoremLinks = '.newtheorem .head > .tex8web-permalink, .tcolorbox > .tcolorbox-title > .tex8web-permalink';
-    // collected on first use: by then, MathJax in the browser has typeset
-    // the math
     let items;
     function collect() {
       const all = [];
@@ -935,16 +787,12 @@
         all.push({ el: link.parentElement, href: link.hash, kind: 'theorem',
           label: text(link.parentElement).replace(/\.$/, ''), show: () => shown(link.parentElement) });
       }
-      // not a term in a heading or a theorem's head, which is found as that
-      // heading or theorem
       for (const term of document.querySelectorAll('.tex8web-term[id]')) {
         if (!term.closest('h2, h3, h4, h5, h6, .head, .tcolorbox-title')) {
           all.push({ el: term, href: `#${term.id}`, kind: 'term', label: text(term), show: () => shown(term) });
         }
       }
       all.sort((a, b) => a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
-      // a term is shown with the theorem it is in, or else its section, and
-      // listed once for each
       let heading, theorem;
       const seen = new Set();
       return all.filter(item => {
@@ -984,7 +832,6 @@
       chosen.scrollIntoView({ block: 'nearest' });
     };
     input.addEventListener('input', () => {
-      // \sigma as sigma
       const words = fold(input.value).replaceAll('\\', '').split(/\s+/).filter(Boolean);
       list.hidden = words.length > 0;
       results.hidden = !words.length;
@@ -1007,7 +854,6 @@
         choose(rows.indexOf(chosen) + (event.key === 'ArrowDown' ? 1 : -1));
       }
     });
-    // the placeholder names only what the page has
     const kinds = ['section'];
     if (document.querySelector(theoremLinks)) kinds.push('theorem');
     if (document.querySelector('.tex8web-term[id]')) kinds.push('term');
@@ -1015,17 +861,10 @@
     input.setAttribute('aria-label', input.placeholder);
   }
 
-  // preview cards: pointing at a link to something on the page (a \ref,
-  // \eqref, \cite, footnote mark, or section), or focusing the link with the
-  // keyboard, shows a copy of the target in a card. On a touch screen, the
-  // first tap shows the card, and the second follows the link.
   const here = a => a.pathname === location.pathname && a.hash && target(a);
   const previewable = 'a[href*="#"]:not(.tex8web-permalink, #tex8web-toc a, .footnotetext .footnote-mark a, .tex8web-preview a)';
   const blank = el => !el.textContent.trim() && !el.querySelector('img, svg, mjx-container');
 
-  // a link's target: a theorem, box, or table, an equation (tex4ht's anchor
-  // is right before it), a reference (its label and entry), a figure, a
-  // footnote, or a heading and the element after it
   function previewOf(a) {
     let el = target(a);
     const next = el.nextElementSibling;
@@ -1042,10 +881,6 @@
     return [el];
   }
 
-  // a copy of el for the card, without ids, which the page already has,
-  // except a box's, which its colors and frame are styled by. The card is
-  // last on the page, so getElementById still finds the original box. A
-  // footnote is copied as in the text, not beside it.
   function copyOf(el) {
     const copy = el.cloneNode(true);
     if (!copy.matches('.tcolorbox')) copy.removeAttribute('id');
@@ -1054,8 +889,6 @@
     copy.classList.remove('tex8web-sidenote');
     copy.style.top = '';
     settled(copy);
-    // a picture's tabindex and role, for opening it: the copy has no
-    // listeners
     copy.querySelectorAll('[tabindex][role="button"]').forEach(child => {
       child.removeAttribute('tabindex');
       child.removeAttribute('role');
@@ -1083,12 +916,9 @@
       card.replaceChildren(...previewOf(a).map(copyOf));
       card.style.left = card.style.top = '0';
       card.showPopover();
-      // a copy has its original's fade marks, but the card may be wider
       fade([...card.querySelectorAll(scrolling)]);
       const link = a.getBoundingClientRect(), width = card.offsetWidth, height = card.offsetHeight;
       const below = link.bottom + 6 + height <= innerHeight || link.top - 6 - height < 0;
-      // from the link, but over the text: at most 16px past the body's right
-      // edge
       const text = document.body.getBoundingClientRect();
       const left = Math.max(text.left, Math.min(link.left, text.right + 16 - width));
       card.style.left = `${Math.max(8, Math.min(left, root.clientWidth - width - 8))}px`;
@@ -1118,10 +948,6 @@
       if (a && a.matches(':focus-visible')) show(a);
       else if (!card.contains(event.target)) hide();
     });
-    // A touch beside the card closes it at once, since Safari on iOS sends
-    // no click for a tap on plain text. That tap's click, caught in the
-    // capture phase, does nothing else. A later click from the keyboard is
-    // not blocked: its detail, the click count, is 0.
     let touch = false, closing = null;
     document.addEventListener('pointerdown', event => {
       touch = event.pointerType === 'touch';
@@ -1142,23 +968,11 @@
       }
     }, true);
     document.addEventListener('keydown', event => { if (event.key === 'Escape') hide(); });
-    // but not on the scroll that brings a focused link into view
     addEventListener('scroll', () => { if (shown !== document.activeElement) hide(); }, { passive: true });
   }
 
-  // opened pictures: a picture in a figure or display math, or over twice as
-  // tall as the text (not an icon in a line), and not a link, opens on a
-  // click over the page, as large as the screen allows (css/tex8web.css).
-  // There the wheel or a pinch zooms around the pointer, from half to 4
-  // times (half leaves room to overshoot when zooming out). A double-click
-  // zooms in or back to the start, and dragging moves the picture. A click
-  // beside it, or Escape, closes it.
   function viewer() {
     if (!HTMLElement.prototype.showPopover) return;
-    // a popover covering the page, instead of a modal <dialog>: a modal
-    // makes the rest of the page inert, which restyles all of it on opening
-    // and closing (20ms on a long page in Chrome on a laptop). The cover,
-    // the darkened page around the picture, takes the pointer.
     const cover = document.createElement('div');
     cover.className = 'tex8web-viewer';
     cover.popover = 'auto';
@@ -1171,12 +985,6 @@
     picture.draggable = false;
     plate.append(picture);
     cover.append(plate);
-    // The plate (the picture's background, fitted to the screen at zoom 1)
-    // is at x, y, zoom times as large. It is laid out at `laid` times, with
-    // the rest a transform, drawn smoothly by the GPU, until the zoom stops
-    // for a moment and the plate is laid out again (an SVG drawn sharp
-    // again). It opens at zoom `home`: 1, or a bitmap's natural size if the
-    // screen has room for it, instead of larger and blurred.
     let zoom = 1, laid = 1, home = 1, x = 0, y = 0, fitted, natural, seen, timer;
     const show = () => { plate.style.transform = `translate(${x}px, ${y}px) scale(${zoom / laid})`; };
     const lay = () => {
@@ -1185,8 +993,6 @@
       plate.style.setProperty('--tex8web-zoom', laid);
       show();
     };
-    // stops a double-click's eased zoom where it has got to, so the next
-    // move starts from there
     const settle = () => {
       if (!plate.classList.contains('tex8web-easing')) return;
       const now = new DOMMatrix(getComputedStyle(plate).transform);
@@ -1194,21 +1000,17 @@
       [x, y, zoom] = [now.e, now.f, now.a * laid];
       show();
     };
-    // fitted: the plate's size at zoom 1
     const measure = () => {
       const box = plate.getBoundingClientRect();
       fitted = [box.width / laid, box.height / laid];
       home = natural ? Math.min(1, natural / (picture.getBoundingClientRect().width / laid)) : 1;
     };
-    // anywhere, as long as the picture covers the middle of the screen, so
-    // zooming in on a point of the picture never moves it from there
     const place = (left, top) => {
       x = Math.min(innerWidth / 2, Math.max(innerWidth / 2 - fitted[0] * zoom, left));
       y = Math.min(innerHeight / 2, Math.max(innerHeight / 2 - fitted[1] * zoom, top));
       seen = [innerWidth, innerHeight];
       show();
     };
-    // to zoom `to` at left, top, easing there (css/tex8web.css) or not
     const go = (to, left, top, ease = false) => {
       if (ease) plate.classList.add('tex8web-easing');
       zoom = to;
@@ -1216,38 +1018,25 @@
       clearTimeout(timer);
       timer = setTimeout(lay, ease ? faded() : 150);
     };
-    // around the point px, py, which stays in place
     const zoomTo = (to, px, py, ease) => {
       settle();
       to = Math.min(4, Math.max(home / 2, to));
       go(to, px - (px - x) * to / zoom, py - (py - y) * to / zoom, ease);
     };
     const center = ease => go(home, (innerWidth - fitted[0] * home) / 2, (innerHeight - fitted[1] * home) / 2, ease);
-    // Closing gives the focus back to the picture, as a popover does. After
-    // a click, the picture would then show a focus ring, and Space, which
-    // pages down, would open it again. So the focus stays only when the
-    // keyboard opened the viewer.
     let clicked;
     const open = (img, byKey) => {
       const box = img.getBoundingClientRect();
       clicked = byKey ? null : img;
-      // the same src, which tex8web-page.tex's rule for TikZ pictures in
-      // dark mode selects, and the class of a picture that holds a graphic,
-      // which css/tex8web.css leaves uninverted
       picture.setAttribute('src', img.getAttribute('src'));
       picture.classList.toggle('tex8web-graphic', img.classList.contains('tex8web-graphic'));
       picture.alt = img.alt;
-      // (a picture mirrored or turned over: text.pictures in text.lua, which
-      // puts a mirror around a rotation on its span.rotatebox. The viewer
-      // shows the mirrors of the picture and of those spans, without the
-      // rotations, which it never shows.)
       const mirror = [1, 1];
       for (let el = img; el; el = el.parentElement?.closest('.rotatebox')) {
         const signs = /scale\((-?1), (-?1)\)/.exec(el.style.transform);
         if (signs) [mirror[0], mirror[1]] = [mirror[0] * signs[1], mirror[1] * signs[2]];
       }
       picture.style.transform = mirror.includes(-1) ? `scale(${mirror.join(', ')})` : '';
-      // (a stretched TikZ picture: text.pictures in text.lua)
       picture.style.aspectRatio = img.style.aspectRatio;
       plate.style.setProperty('--tex8web-ratio', box.width / box.height);
       natural = /\.svg$/i.test(img.getAttribute('src')) ? 0 : img.naturalWidth;
@@ -1259,18 +1048,15 @@
       center();
       lay();
     };
-    // marked once each picture has its size, with a listener on each: Safari
-    // on iOS may not pass a tap on an img, which is not clickable, up to the
-    // document
     const mark = img => {
       if (img.closest('a') || !(img.closest('figure, .mathjax-block')
         || img.offsetHeight > 2 * parseFloat(getComputedStyle(img).fontSize))) return;
       img.classList.add('tex8web-zoomable');
       img.tabIndex = 0;
       img.setAttribute('role', 'button');
+      if (!img.alt) img.setAttribute('aria-label', 'Open picture');
       img.addEventListener('click', () => open(img));
       img.addEventListener('keydown', event => {
-        // not Space after a click, which pages down, nor with a modifier
         if ((event.key !== 'Enter' && event.key !== ' ') || event.shiftKey || event.ctrlKey
           || event.altKey || event.metaKey || !img.matches(':focus-visible')) return;
         event.preventDefault();
@@ -1282,17 +1068,11 @@
       else img.addEventListener('load', () => mark(img), { once: true });
     }
     document.body.append(cover);
-    // The page behind is not inert, as it is behind a modal dialog, so Tab
-    // is blocked to keep the keyboard off it. Escape fades the viewer out
-    // instead of the popover's closing, which is the keydown's default
-    // action.
     document.addEventListener('keydown', event => {
       if (!cover.matches(':popover-open') || !['Tab', 'Escape'].includes(event.key)) return;
       event.preventDefault();
       if (event.key === 'Escape') close();
     });
-    // on a resize, turning a phone for example: the same zoom relative to
-    // home, with the same point at the middle of the screen
     addEventListener('resize', () => {
       if (!cover.matches(':popover-open')) return;
       settle();
@@ -1306,14 +1086,10 @@
     });
     cover.addEventListener('wheel', event => {
       event.preventDefault();
-      // A trackpad pinch comes as a wheel event with ctrl, in smaller steps.
-      // A mouse wheel with ctrl is held to 100px a notch.
       const pixels = event.deltaY * [1, 16, innerHeight][event.deltaMode];
       const step = Math.max(-100, Math.min(100, pixels)) * (event.ctrlKey ? 0.01 : 0.002);
       zoomTo(zoom * Math.exp(-step), event.clientX, event.clientY);
     }, { passive: false });
-    // Safari's pinch on a trackpad, which is not a wheel event. Its pinch on
-    // a touch screen is handled by the pointer events below.
     const pointers = new Map();
     let pinched;
     cover.addEventListener('gesturestart', event => {
@@ -1324,8 +1100,6 @@
       event.preventDefault();
       if (!pointers.size) zoomTo(pinched * event.scale, event.clientX, event.clientY);
     });
-    // Dragging moves the picture. Two fingers also zoom as they spread or
-    // close. The click at the end of a drag is ignored.
     let dragged = false, touch = false, tapped = -Infinity, from, last;
     const both = () => {
       const [a, b = a] = pointers.values();
@@ -1333,8 +1107,6 @@
     };
     cover.addEventListener('pointerdown', event => {
       if (event.button !== 0) return;
-      // A first finger starts afresh: a pointer Safari on iOS lost track of,
-      // or a press held for its menu, is not still down.
       if (event.isPrimary) {
         pointers.clear();
         dragged = false;
@@ -1356,21 +1128,16 @@
       place(x + now.x - last.x, y + now.y - last.y);
       last = now;
     });
-    // on pointerup, pointercancel, or the viewer closing mid-drag
     cover.addEventListener('lostpointercapture', event => {
       pointers.delete(event.pointerId);
       if (pointers.size) last = both();
       else cover.classList.remove('tex8web-dragging');
     });
-    // by position, not target: the cover holds the pointer capture, so the
-    // click goes to the cover
     const on = event => {
       const box = picture.getBoundingClientRect();
       return event.clientX >= box.left && event.clientX <= box.right
         && event.clientY >= box.top && event.clientY <= box.bottom;
     };
-    // waits as long as the fade out takes, which is 0 if the reader prefers
-    // reduced motion
     const close = () => {
       if (cover.classList.contains('tex8web-closing')) return;
       cover.classList.add('tex8web-closing');
@@ -1385,8 +1152,6 @@
       if (zoom > home) center(true);
       else zoomTo(2.5 * home, event.clientX, event.clientY, true);
     };
-    // a double tap found from its two clicks: Safari on iOS sends no
-    // dblclick where touch-action is none
     cover.addEventListener('click', event => {
       if (dragged) return;
       if (!on(event)) close();
@@ -1398,9 +1163,6 @@
     cover.addEventListener('dblclick', event => { if (!touch) twice(event); });
   }
 
-  // each feature separately: tex8web-head.js has already marked the page as
-  // scripted, so one failed feature would leave the other features'
-  // controls dead and the table of contents collapsed
   for (const feature of [up, theme, column, bar, restore, anchor, smooth, sidenotes, edges, filter, contents, previews, viewer]) {
     try {
       feature();
